@@ -27,6 +27,7 @@ The prompt was run 10 times for each model, and one of those implementations liv
 
 | Directory | Model | Parameters | Quantization | Size | Availability | Passed |
 | --- | --- | --- | --- | --- | --- | --- |
+| [`models/inkling-2-mini/`](./models/inkling-2-mini) | [Inkling 2 Mini](https://lmstudio.ai/models/thinkingmachines/inkling-2-mini) | 26.4B | Q4_K_M | 18.1 GB | 💻 Local | ★★★★★ (**10/10**) |
 | [`models/qwen3.8-27b/`](./models/qwen3.8-27b) | [Qwen3.8 27B](https://lmstudio.ai/models/qwen/qwen3.8-27b) | 27B | Q4_K_M | 17.7 GB | 💻 Local | ★★★⯪☆ (**7/10**) |
 | [`models/qwen3.8-27b-gsq-rco/`](./models/qwen3.8-27b-gsq-rco) | [Qwen3.8 27B (GSQ RCO)](https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF) | 27B | IQ3_XXS | 11.4 GB | 💻 Local | ★★★☆☆ (**6/10**) |
 | [`models/qwen3.5-9b/`](./models/qwen3.5-9b) | [Qwen3.5 9B](https://lmstudio.ai/models/qwen/qwen3.5-9b) | 9B | Q4_K_M | 6.5 GB | 💻 Local | ☆☆☆☆☆ (**0/10**) |
