@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Tower Defense</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #05070d;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #e5e7eb;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas {
+    position: fixed; top: 0; left: 0; display: block;
+    cursor: crosshair;
+  }
+  .hidden { display: none !important; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #hpWrap {
+    position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+    width: min(64vw, 520px); text-align: center;
+  }
+  #hpText {
+    font-size: 13px; letter-spacing: 0.14em; color: #9ca3af;
+    margin-bottom: 6px; font-weight: 600;
+  }
+  #hpBar {
+    width: 100%; height: 14px; background: #1f2937; border-radius: 7px;
+    overflow: hidden; border: 1px solid rgba(103, 232, 249, 0.25);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+  }
+  #hpFill {
+    height: 100%; width: 100%; background-color: #22c55e; border-radius: 7px;
+    box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.35), 0 0 10px rgba(103, 232, 249, 0.15);
+    transition: width 0.15s ease, background-color 0.3s ease;
+  }
+  #scoreBox {
+    position: absolute; top: 20px; right: 22px;
+    font-size: 14px; letter-spacing: 0.08em; color: #9ca3af;
+    background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(103, 232, 249, 0.25);
+    padding: 9px 16px; border-radius: 10px; white-space: nowrap;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+  }
+
+  /* ---------- Banner ---------- */
+  #banner {
+    position: fixed; top: 36%; left: 50%; transform: translate(-50%, -50%);
+    font-size: clamp(2rem, 6vw, 3.75rem); font-weight: 800; letter-spacing: 0.18em;
+    color: #67e8f9; text-shadow: 0 0 24px rgba(103, 232, 249, 0.55), 0 2px 10px rgba(0, 0, 0, 0.6);
+    opacity: 0; pointer-events: none; z-index: 6; white-space: nowrap;
+  }
+
+  /* ---------- Overlays ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; text-align: center; padding: 24px;
+    background: rgba(5, 7, 13, 0.82);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .overlay h1 {
+    font-size: clamp(2.4rem, 7vw, 4.25rem); margin: 0; letter-spacing: 0.14em;
+    color: #e5e7eb; font-weight: 800; text-shadow: 0 0 30px rgba(103, 232, 249, 0.35);
+  }
+  .overlay h1::after {
+    content: ''; display: block; width: 64px; height: 3px; background: #67e8f9;
+    margin: 16px auto 0; border-radius: 2px; box-shadow: 0 0 12px rgba(103, 232, 249, 0.6);
+  }
+  .overlay .subtitle { color: #9ca3af; font-size: clamp(0.95rem, 1.6vw, 1.15rem); margin: 0; letter-spacing: 0.04em; }
+  .overlay .kills { color: #67e8f9; font-size: 1.05rem; letter-spacing: 0.12em; margin: 2px 0 4px; font-weight: 600; }
+  .btn {
+    pointer-events: auto; cursor: pointer; font-family: inherit;
+    background: rgba(15, 23, 42, 0.9); color: #e5e7eb;
+    border: 1px solid rgba(103, 232, 249, 0.55); border-radius: 10px;
+    padding: 14px 46px; font-size: 1rem; font-weight: 700; letter-spacing: 0.16em;
+    box-shadow: 0 0 18px rgba(103, 232, 249, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, color 0.15s ease;
+  }
+  .btn:hover {
+    border-color: #67e8f9; color: #ffffff; transform: translateY(-1px);
+    box-shadow: 0 0 26px rgba(103, 232, 249, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  .btn:active { transform: translateY(1px); box-shadow: 0 0 12px rgba(103, 232, 249, 0.3); }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="hpWrap">
+    <div id="hpText">HP: 100 / 100</div>
+    <div id="hpBar"><div id="hpFill"></div></div>
+  </div>
+  <div id="scoreBox">Wave: 1/3&nbsp;&nbsp;Kills: 0</div>
+</div>
+
+<div id="banner"></div>
+
+<div id="startScreen" class="overlay">
+  <h1>Tower Defense</h1>
+  <p class="subtitle">Click enemies before they reach the tower.</p>
+  <button id="startBtn" class="btn">Start</button>
+</div>
+
+<div id="winScreen" class="overlay hidden">
+  <h1>Victory</h1>
+  <p class="subtitle">The tower survived all three waves.</p>
+  <p class="kills" id="winKills">Kills: 0</p>
+  <button id="winRestartBtn" class="btn">Restart</button>
+</div>
+
+<div id="loseScreen" class="overlay hidden">
+  <h1>Defeat</h1>
+  <p class="subtitle" id="loseSubtitle">The tower was destroyed in Wave 1.</p>
+  <p class="kills" id="loseKills">Kills: 0</p>
+  <button id="loseRestartBtn" class="btn">Restart</button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Constants ----------
+  var TOWER_RADIUS = 32;
+  var MAX_HP = 100;
+  var WAVE_COUNT = 3;
+  var INTERMISSION_DURATION = 5;
+  var BANNER_DURATION = 2;
+  var SHAKE_DURATION = 0.15;
+  var FLASH_DURATION = 0.15;
+  var MAX_PARTICLES = 600;
+  var PARTICLE_LIFETIME = 0.35;
+  var PARTICLES_PER_KILL = 12;
+  var GRID_SPACING = 48;
+  var MAX_DELTA = 0.1;
+
+  var ENEMY_TYPES = {
+    small:  { diameter: 32, radius: 16, speed: 150, damage: 1 },
+    medium: { diameter: 48, radius: 24, speed: 100, damage: 5 },
+    large:  { diameter: 96, radius: 48, speed: 60,  damage: 10 }
+  };
+
+  var WAVE_COUNTS = [25, 50, 75];
+  var WAVE_COLORS = [
+    { base: '#38bdf8', light: '#bae6fd', dark: '#0284c7', glow: 'rgba(56,189,248,0.32)' },
+    { base: '#facc15', light: '#fef08a', dark: '#ca8a04', glow: 'rgba(250,204,21,0.32)' },
+    { base: '#ef4444', light: '#fecaca', dark: '#b91c1c', glow: 'rgba(239,68,68,0.32)' }
+  ];
+
+  // ---------- State ----------
+  var state = 'start'; // start | playing | intermission | win | lose
+  var W = window.innerWidth;
+  var H = window.innerHeight;
+  var towerHP = MAX_HP;
+  var currentWave = 1;
+  var kills = 0;
+  var enemies = [];
+  var bloodPools = [];
+  var particles = [];
+  var pendingClicks = [];
+  var spawnTimes = [];
+  var spawnIndex = 0;
+  var waveTime = 0;
+  var intermissionTime = 0;
+  var shakeTime = 0;
+  var flashTime = 0;
+  var bannerActive = false;
+  var bannerAge = 0;
+  var bannerDuration = BANNER_DURATION;
+  var elapsed = 0;
+
+  // ---------- DOM ----------
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var hudEl = document.getElementById('hud');
+  var hpTextEl = document.getElementById('hpText');
+  var hpFillEl = document.getElementById('hpFill');
+  var scoreBoxEl = document.getElementById('scoreBox');
+  var bannerEl = document.getElementById('banner');
+  var startScreen = document.getElementById('startScreen');
+  var winScreen = document.getElementById('winScreen');
+  var loseScreen = document.getElementById('loseScreen');
+  var winKillsEl = document.getElementById('winKills');
+  var loseSubtitleEl = document.getElementById('loseSubtitle');
+  var loseKillsEl = document.getElementById('loseKills');
+  var startBtn = document.getElementById('startBtn');
+  var winRestartBtn = document.getElementById('winRestartBtn');
+  var loseRestartBtn = document.getElementById('loseRestartBtn');
+
+  // ---------- Audio ----------
+  var audioCtx = null;
+  var masterGain = null;
+
+  function ensureAudio() {
+    try {
+      if (!audioCtx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.25;
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    } catch (err) {
+      audioCtx = null;
+      masterGain = null;
+    }
+  }
+
+  function tone(opts) {
+    if (!audioCtx || !masterGain) return;
+    try {
+      var t = audioCtx.currentTime;
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = opts.type || 'sine';
+      osc.frequency.setValueAtTime(opts.freq, t);
+      if (opts.freqEnd !== undefined && opts.freqEnd > 0) {
+        osc.frequency.exponentialRampToValueAtTime(opts.freqEnd, t + opts.duration);
+      }
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(Math.max(opts.volume || 0.3, 0.0002), t + (opts.attack || 0.004));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + opts.duration);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + opts.duration + 0.05);
+    } catch (err) { /* ignore */ }
+  }
+
+  function playDestroyed() {
+    tone({ freq: 760, freqEnd: 1240, duration: 0.06, type: 'triangle', volume: 0.30 });
+  }
+
+  function playTowerDamage() {
+    tone({ freq: 120, freqEnd: 42, duration: 0.15, type: 'sine', volume: 0.55 });
+  }
+
+  function playBell() {
+    if (!audioCtx || !masterGain) return;
+    try {
+      var t = audioCtx.currentTime;
+      var partials = [[174, 0.50], [261.5, 0.22], [348, 0.12]];
+      for (var i = 0; i < partials.length; i++) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(partials[i][0], t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(partials[i][1] * 0.6, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(t);
+        osc.stop(t + 1.55);
+      }
+    } catch (err) { /* ignore */ }
+  }
+
+  function arpeggio(freqs, duration, gap, type, volume) {
+    if (!audioCtx || !masterGain) return;
+    try {
+      var t0 = audioCtx.currentTime + 0.02;
+      for (var i = 0; i < freqs.length; i++) {
+        var t = t0 + i * gap;
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = type || 'triangle';
+        osc.frequency.setValueAtTime(freqs[i], t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(volume || 0.32, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(t);
+        osc.stop(t + duration + 0.05);
+      }
+    } catch (err) { /* ignore */ }
+  }
+
+  function playWin() { arpeggio([523.25, 659.25, 783.99, 1046.50], 0.22, 0.11, 'triangle', 0.32); }
+  function playLose() { arpeggio([659.25, 523.25, 392.00, 261.63], 0.22, 0.11, 'triangle', 0.32); }
+
+  // ---------- Resize ----------
+  var lastDpr = window.devicePixelRatio || 1;
+
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    var dpr = window.devicePixelRatio || 1;
+    lastDpr = dpr;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Game logic ----------
+  function computeSpawnTimes(count) {
+    var baseInterval = 10 / (count - 1);
+    var interior = [];
+    for (var i = 1; i <= count - 2; i++) {
+      var idealTime = baseInterval * i;
+      var jitter = (Math.random() * 2 - 1) * 0.25 * baseInterval;
+      interior.push(idealTime + jitter);
+    }
+    interior.sort(function (a, b) { return a - b; });
+    var times = [0];
+    for (var j = 0; j < interior.length; j++) times.push(interior[j]);
+    times.push(10);
+    return times;
+  }
+
+  function spawnEnemy() {
+    var roll = Math.random();
+    var type = roll < 1 / 3 ? 'small' : (roll < 2 / 3 ? 'medium' : 'large');
+    var def = ENEMY_TYPES[type];
+    var edge = Math.floor(Math.random() * 4); // 0 top, 1 bottom, 2 left, 3 right
+    var x, y;
+    if (edge === 0) {
+      x = Math.random() * W; y = -(def.radius + 24);
+    } else if (edge === 1) {
+      x = Math.random() * W; y = H + def.radius + 24;
+    } else if (edge === 2) {
+      y = Math.random() * H; x = -(def.radius + 24);
+    } else {
+      y = Math.random() * H; x = W + def.radius + 24;
+    }
+    var c = WAVE_COLORS[currentWave - 1];
+    enemies.push({
+      x: x, y: y,
+      radius: def.radius,
+      speed: def.speed,
+      damage: def.damage,
+      color: c.base, light: c.light, dark: c.dark, glow: c.glow
+    });
+  }
+
+  function moveEnemies(dt) {
+    var cx = W / 2, cy = H / 2;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      var dx = cx - e.x, dy = cy - e.y;
+      var dist = Math.hypot(dx, dy);
+      if (dist === 0) continue;
+      var step = e.speed * dt;
+      e.x += (dx / dist) * step;
+      e.y += (dy / dist) * step;
+    }
+  }
+
+  function applyTowerCollisions() {
+    var cx = W / 2, cy = H / 2;
+    var totalDamage = 0;
+    for (var i = enemies.length - 1; i >= 0; i--) {
+      var e = enemies[i];
+      var d = Math.hypot(e.x - cx, e.y - cy);
+      if (d <= TOWER_RADIUS) {
+        totalDamage += e.damage;
+        enemies.splice(i, 1);
+      }
+    }
+    if (totalDamage > 0) {
+      towerHP = Math.max(0, towerHP - totalDamage);
+      flashTime = FLASH_DURATION;
+      shakeTime = SHAKE_DURATION;
+      playTowerDamage();
+      if (towerHP <= 0) showLose();
+    }
+  }
+
+  function processPendingClicks() {
+    if (pendingClicks.length === 0) return;
+    var clicks = pendingClicks.slice();
+    pendingClicks.length = 0;
+    for (var k = 0; k < clicks.length; k++) {
+      var c = clicks[k];
+      // newest first: iterate from end of array (draw order, newer on top)
+      for (var i = enemies.length - 1; i >= 0; i--) {
+        var e = enemies[i];
+        var d = Math.hypot(c.x - e.x, c.y - e.y);
+        if (d <= e.radius) {
+          destroyEnemyAt(i);
+          break; // one enemy per click event
+        }
+      }
+    }
+  }
+
+  function destroyEnemyAt(index) {
+    var e = enemies[index];
+    enemies.splice(index, 1);
+    kills++;
+    bloodPools.push({ x: e.x, y: e.y, radius: e.radius + 8 });
+    spawnParticles(e);
+    playDestroyed();
+  }
+
+  function spawnParticles(e) {
+    for (var i = 0; i < PARTICLES_PER_KILL; i++) {
+      if (particles.length >= MAX_PARTICLES) return;
+      var angle = Math.random() * Math.PI * 2;
+      var speed = 50 + Math.random() * 150;
+      particles.push({
+        x: e.x, y: e.y,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        life: PARTICLE_LIFETIME, maxLife: PARTICLE_LIFETIME,
+        size: 1.5 + Math.random() * 2.5,
+        color: e.color
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    if (particles.length === 0) return;
+    var damp = Math.exp(-3 * dt);
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.vx *= damp; p.vy *= damp;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+  }
+
+  function showBanner(text, duration) {
+    bannerEl.textContent = text;
+    bannerActive = true;
+    bannerAge = 0;
+    bannerDuration = duration || BANNER_DURATION;
+  }
+
+  function updateBanner(dt) {
+    if (!bannerActive) return;
+    bannerAge += dt;
+    if (bannerAge >= bannerDuration) {
+      bannerActive = false;
+      bannerEl.style.opacity = '0';
+      return;
+    }
+    var aIn = Math.min(1, bannerAge / 0.25);
+    var aOut = Math.max(0, Math.min(1, (bannerDuration - bannerAge) / 0.4));
+    bannerEl.style.opacity = String(aIn * aOut);
+  }
+
+  function startWave(n, bannerText) {
+    currentWave = n;
+    spawnTimes = computeSpawnTimes(WAVE_COUNTS[n - 1]);
+    spawnIndex = 0;
+    waveTime = 0;
+    playBell();
+    if (bannerText) showBanner(bannerText, BANNER_DURATION);
+  }
+
+  function startIntermission() {
+    state = 'intermission';
+    intermissionTime = 0;
+    showBanner(currentWave === 1 ? 'Wave 2 incoming' : 'Final wave incoming', BANNER_DURATION);
+  }
+
+  function resetGame() {
+    towerHP = MAX_HP;
+    currentWave = 1;
+    kills = 0;
+    enemies.length = 0;
+    bloodPools.length = 0;
+    particles.length = 0;
+    pendingClicks.length = 0;
+    spawnTimes = [];
+    spawnIndex = 0;
+    waveTime = 0;
+    intermissionTime = 0;
+    shakeTime = 0;
+    flashTime = 0;
+    bannerActive = false;
+    bannerEl.style.opacity = '0';
+    lastHpText = '';
+    lastFillPct = -1;
+    lastScoreText = '';
+  }
+
+  function showWin() {
+    state = 'win';
+    winKillsEl.textContent = 'Kills: ' + kills;
+    winScreen.classList.remove('hidden');
+    playWin();
+  }
+
+  function showLose() {
+    state = 'lose';
+    loseSubtitleEl.textContent = 'The tower was destroyed in Wave ' + currentWave + '.';
+    loseKillsEl.textContent = 'Kills: ' + kills;
+    loseScreen.classList.remove('hidden');
+    playLose();
+  }
+
+  function beginNewGame() {
+    ensureAudio();
+    resetGame();
+    state = 'playing';
+    startScreen.classList.add('hidden');
+    winScreen.classList.add('hidden');
+    loseScreen.classList.add('hidden');
+    hudEl.classList.remove('hidden');
+    startWave(1, 'Wave 1');
+  }
+
+  // ---------- HUD ----------
+  var lastHpText = '';
+  var lastFillPct = -1;
+  var lastScoreText = '';
+
+  function updateHUD() {
+    var hpText = 'HP: ' + towerHP + ' / ' + MAX_HP;
+    if (hpText !== lastHpText) { hpTextEl.textContent = hpText; lastHpText = hpText; }
+    var pct = Math.max(0, towerHP / MAX_HP * 100);
+    if (Math.abs(pct - lastFillPct) > 0.01) {
+      lastFillPct = pct;
+      hpFillEl.style.width = pct + '%';
+      hpFillEl.style.backgroundColor = pct > 60 ? '#22c55e' : (pct >= 30 ? '#eab308' : '#ef4444');
+    }
+    var scoreText = 'Wave: ' + currentWave + '/' + WAVE_COUNT + '   Kills: ' + kills;
+    if (scoreText !== lastScoreText) { scoreBoxEl.textContent = scoreText; lastScoreText = scoreText; }
+  }
+
+  // ---------- Update ----------
+  function update(dt) {
+    if (state === 'playing') processPendingClicks();
+
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+    if (flashTime > 0) flashTime = Math.max(0, flashTime - dt);
+    updateParticles(dt);
+    updateBanner(dt);
+
+    if (state === 'playing') {
+      waveTime += dt;
+      while (spawnIndex < spawnTimes.length && waveTime >= spawnTimes[spawnIndex]) {
+        spawnEnemy();
+        spawnIndex++;
+      }
+      moveEnemies(dt);
+      applyTowerCollisions();
+      if (state === 'playing' && spawnIndex >= spawnTimes.length && enemies.length === 0) {
+        if (currentWave >= WAVE_COUNT) showWin();
+        else startIntermission();
+      }
+    } else if (state === 'intermission') {
+      intermissionTime += dt;
+      pendingClicks.length = 0;
+      if (intermissionTime >= INTERMISSION_DURATION) {
+        bloodPools.length = 0;
+        startWave(currentWave + 1, null);
+        state = 'playing';
+      }
+    } else {
+      pendingClicks.length = 0;
+    }
+
+    updateHUD();
+  }
+
+  // ---------- Render ----------
+  function drawBackground() {
+    var g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
+    g.addColorStop(0, '#0b1020');
+    g.addColorStop(1, '#05070d');
+    ctx.fillStyle = g;
+    ctx.fillRect(-8, -8, W + 16, H + 16);
+
+    ctx.strokeStyle = 'rgba(148,163,184,0.04)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var x = -GRID_SPACING; x <= W + GRID_SPACING; x += GRID_SPACING) {
+      ctx.moveTo(x, -8); ctx.lineTo(x, H + 8);
+    }
+    for (var y = -GRID_SPACING; y <= H + GRID_SPACING; y += GRID_SPACING) {
+      ctx.moveTo(-8, y); ctx.lineTo(W + 8, y);
+    }
+    ctx.stroke();
+  }
+
+  function drawBloodPools() {
+    for (var i = 0; i < bloodPools.length; i++) {
+      var p = bloodPools[i];
+      var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
+      g.addColorStop(0, 'rgba(220,38,38,0.08)');
+      g.addColorStop(1, 'rgba(153,27,27,0.02)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawTower() {
+    var cx = W / 2, cy = H / 2;
+
+    // halo
+    var g = ctx.createRadialGradient(cx, cy, 8, cx, cy, 64);
+    g.addColorStop(0, 'rgba(103,232,249,0.30)');
+    g.addColorStop(1, 'rgba(103,232,249,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, 64, 0, Math.PI * 2); ctx.fill();
+
+    // rotating dashed ring
+    ctx.save();
+    ctx.strokeStyle = 'rgba(103,232,249,0.55)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 14]);
+    ctx.lineDashOffset = -elapsed * 24;
+    ctx.beginPath(); ctx.arc(cx, cy, 36, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    // glowing outer ring (collision radius is 32; visual slightly larger)
+    ctx.save();
+    ctx.shadowColor = 'rgba(103,232,249,0.8)';
+    ctx.shadowBlur = 18;
+    ctx.strokeStyle = '#67e8f9';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(cx, cy, 33, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    // brighter inner core
+    var pulse = 1 + Math.sin(elapsed * 3) * 0.06;
+    g = ctx.createRadialGradient(cx - 4, cy - 5, 2, cx, cy, 20 * pulse);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.45, '#a5f3fc');
+    g.addColorStop(1, 'rgba(34,211,238,0.55)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, 20 * pulse, 0, Math.PI * 2); ctx.fill();
+
+    // damage flash
+    if (flashTime > 0) {
+      var a = flashTime / FLASH_DURATION;
+      g = ctx.createRadialGradient(cx, cy, 20, cx, cy, 52);
+      g.addColorStop(0, 'rgba(239,68,68,' + (0.55 * a).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(239,68,68,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, 52, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(239,68,68,' + (0.85 * a).toFixed(3) + ')';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, cy, 38, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  function drawEnemies() {
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      var r = e.radius;
+
+      // halo
+      var g = ctx.createRadialGradient(e.x, e.y, r * 0.4, e.x, e.y, r * 1.7);
+      g.addColorStop(0, e.glow);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(e.x, e.y, r * 1.7, 0, Math.PI * 2); ctx.fill();
+
+      // body
+      g = ctx.createRadialGradient(e.x - r * 0.3, e.y - r * 0.35, r * 0.1, e.x, e.y, r);
+      g.addColorStop(0, e.light);
+      g.addColorStop(0.55, e.color);
+      g.addColorStop(1, e.dark);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, Math.PI * 2); ctx.fill();
+
+      // rim
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(e.x, e.y, r - 1, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  function drawParticles() {
+    if (particles.length === 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      var a = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = a * 0.9;
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    var shake = shakeTime > 0 ? (shakeTime / SHAKE_DURATION) * 4 : 0;
+    var sx = (Math.random() * 2 - 1) * shake;
+    var sy = (Math.random() * 2 - 1) * shake;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    drawBackground();
+    drawBloodPools();
+    drawTower();
+    drawEnemies();
+    drawParticles();
+    ctx.restore();
+  }
+
+  // ---------- Input ----------
+  canvas.addEventListener('pointerdown', function (ev) {
+    pendingClicks.push({ x: ev.clientX, y: ev.clientY });
+  });
+
+  startBtn.addEventListener('click', beginNewGame);
+  winRestartBtn.addEventListener('click', beginNewGame);
+  loseRestartBtn.addEventListener('click', beginNewGame);
+
+  // ---------- Main loop ----------
+  var lastTime = performance.now();
+
+  function frame(now) {
+    var dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > MAX_DELTA) dt = MAX_DELTA;
+    if (dt < 0) dt = 0;
+
+    var newW = window.innerWidth, newH = window.innerHeight, newDpr = window.devicePixelRatio || 1;
+    if (newW !== W || newH !== H || newDpr !== lastDpr) resize();
+
+    elapsed += dt;
+    update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
